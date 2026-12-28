@@ -4,10 +4,11 @@ namespace dy.net.utils
 {
     /// <summary>
     /// 库管理的文件命名模板渲染。变量均为小写，未识别的占位符原样保留。
+    /// {remark} 取关注备注名，没有备注时为空字符串。
     /// </summary>
     public static class LibraryTemplate
     {
-        public static string Render(string template, DouyinVideo video)
+        public static string Render(string template, DouyinVideo video, string remark = null)
         {
             if (string.IsNullOrWhiteSpace(template) || video == null)
             {
@@ -17,6 +18,7 @@ namespace dy.net.utils
             var created = video.CreateTime == default ? video.SyncTime : video.CreateTime;
             return template
                 .Replace("{author}", video.Author ?? string.Empty)
+                .Replace("{remark}", remark ?? string.Empty)
                 .Replace("{title}", video.VideoTitle ?? string.Empty)
                 .Replace("{id}", video.AwemeId ?? string.Empty)
                 .Replace("{awemeId}", video.AwemeId ?? string.Empty)

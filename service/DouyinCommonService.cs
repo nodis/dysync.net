@@ -20,6 +20,33 @@ namespace dy.net.service
         {
             return sqlSugarClient.Queryable<AppConfig>().First();
         }
+
+        /// <summary>
+        /// 读取库管理设置（统一下载根、目录结构、回收站），没有记录时返回默认值。
+        /// </summary>
+        public LibrarySetting GetLibrarySetting()
+        {
+            var row = sqlSugarClient.Queryable<LibrarySetting>().First();
+            return LibraryStorage.Normalize(row);
+        }
+
+        /// <summary>
+        /// 读取关注备注名，优先匹配同一作者 ID 的最近一条。
+        /// </summary>
+        public string GetFollowRemark(string uperId)
+        {
+            if (string.IsNullOrWhiteSpace(uperId))
+            {
+                return null;
+            }
+
+            var remark = sqlSugarClient.Queryable<FollowRemark>()
+                .Where(x => x.UperId == uperId)
+                .OrderByDescending(x => x.UpdatedAt)
+                .Select(x => x.RemarkName)
+                .First();
+            return string.IsNullOrWhiteSpace(remark) ? null : remark.Trim();
+        }
         /// <summary>
         /// 初始化并返回配置
         /// </summary>

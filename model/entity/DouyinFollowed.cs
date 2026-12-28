@@ -79,5 +79,9 @@ namespace dy.net.model.entity
 
         [SugarColumn(IsNullable = true, Length = 100)]
         public string DouyinNo { get; set; }
+
+        /// <summary>本地维护的备注名，仅用于展示与搜索，不落关注表</summary>
+        [SqlSugar.SugarColumn(IsIgnore = true)]
+        public string RemarkName { get; set; }
     }
 }

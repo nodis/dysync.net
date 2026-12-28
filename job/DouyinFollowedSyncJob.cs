@@ -47,7 +47,16 @@ namespace dy.net.job
         {
             #region 默认使用UP主名称作为文件夹名称，若关注列表中有自定义保存路径则使用自定义路径
             // 1. 优先获取有效的作者名称（遵循原有优先级：followed.UperName > item.Author.Nickname > 默认值）
+            var setting = GetLibrarySetting();
             var rawAuthorName = followed?.UperName ?? item?.Author?.Nickname;
+            if (setting.PreferRemarkForNaming)
+            {
+                var remark = base.douyinCommonService.GetFollowRemark(followed?.UperId ?? item?.Author?.Uid);
+                if (!string.IsNullOrWhiteSpace(remark))
+                {
+                    rawAuthorName = remark;
+                }
+            }
             var authorName = string.IsNullOrWhiteSpace(rawAuthorName)
                 ? "未知博主"
                 : DouyinFileNameHelper.SanitizeLinuxFileName(rawAuthorName, "", true);
@@ -62,7 +71,14 @@ namespace dy.net.job
             {
                 targetFolderName = authorName;
             }
-            var rootFolder = Path.Combine(GetStorageBasePath(cookie, config), targetFolderName);
+            var hasCustomFolder = !string.IsNullOrWhiteSpace(followed?.SavePath);
+            var unifiedBase = LibraryStorage.ResolveUnifiedBase(
+                setting,
+                VideoTypeEnum.dy_follows,
+                LibraryStorage.FromAwemeTimestamp(item?.CreateTime ?? 0),
+                targetFolderName,
+                hasCustomFolder);
+            var rootFolder = unifiedBase ?? Path.Combine(GetStorageBasePath(cookie, config), targetFolderName);
 
             if (!Directory.Exists(rootFolder)) Directory.CreateDirectory(rootFolder);
             #endregion
@@ -128,7 +144,8 @@ namespace dy.net.job
                     ReleaseTime = DateTimeUtil.Convert10BitTimestamp(item.CreateTime),
                     Resolution = $"{Width}×{Height}",
                     VideoTitle = DouyinFileNameHelper.SanitizeLinuxFileName(item.Desc, item.AwemeId),
-                    Author = item.Author.Nickname
+                    Author = item.Author.Nickname,
+                    Remark = base.douyinCommonService.GetFollowRemark(item.Author?.Uid) ?? string.Empty
                 });
 
                 fileName = $"{fullName}.{Format}";

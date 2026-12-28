@@ -226,7 +226,7 @@ public class LibraryServiceTests : SqliteTestBase
             }
         });
 
-        Assert.Equal(1, result.Cleaned);
+        Assert.True(result.Cleaned == 1, string.Join(" | ", result.Items.Select(x => x.Action + ":" + x.Message)));
         Assert.Equal(0, result.Failed);
         Assert.NotNull(Db.Queryable<DouyinVideo>().Where(x => x.Id == keep.Id).First());
         Assert.Null(Db.Queryable<DouyinVideo>().Where(x => x.Id == remove.Id).First());

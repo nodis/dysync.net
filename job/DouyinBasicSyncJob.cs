@@ -61,6 +61,7 @@ namespace dy.net.job
         private CategoryScanBudget categoryScanBudget;
         private bool customScanCompleted;
         private readonly Dictionary<string, DouyinVideo> pendingReplacements = new();
+        private LibrarySetting librarySettingCache;
 
         #endregion
 
@@ -134,6 +135,17 @@ namespace dy.net.job
 
             // 在处理Cookie之前执行的预处理
             await BeforeProcessCookies();
+
+            // 统一下载根开启后先校对目录：不存在或不可写直接报错并跳过，不静默回退写到别处
+            var librarySetting = GetLibrarySetting();
+            if (librarySetting.UnifiedRootEnabled && LibraryStorage.IsUnifiedApplicable(VideoType))
+            {
+                if (!LibraryFileOps.ValidateWritable(librarySetting.UnifiedRootPath, out var rootError))
+                {
+                    Log.Error("统一下载根不可用，已跳过本次同步：{Message}", rootError);
+                    return;
+                }
+            }
 
             // 获取所有有效的Cookie
             var cookies = await GetSyncCookies();
@@ -209,6 +221,12 @@ namespace dy.net.job
         /// <param name="cate"></param>
         /// <param name="config">应用配置</param>
         /// <returns>创建的视频保存文件夹路径</returns>
+        /// <summary>读取库管理设置，同一个任务实例内只查一次库。</summary>
+        protected LibrarySetting GetLibrarySetting()
+        {
+            return librarySettingCache ??= douyinCommonService.GetLibrarySetting();
+        }
+
         protected virtual string CreateSaveFolder(DouyinCookie cookie, Aweme item, AppConfig config, DouyinFollowed followed, DouyinCollectCate cate)
         {
             var subFolder = DouyinFileNameHelper.SanitizeLinuxFileName(item.Desc, item.AwemeId, true);
@@ -487,7 +505,8 @@ namespace dy.net.job
                         ReleaseTime = DateTimeUtil.Convert10BitTimestamp(item.CreateTime),
                         Resolution = $"{Width}×{Height}",
                         VideoTitle = DouyinFileNameHelper.SanitizeLinuxFileName(item.Desc, item.AwemeId),
-                        Author = item.Author.Nickname
+                        Author = item.Author.Nickname,
+                        Remark = douyinCommonService.GetFollowRemark(item.Author?.Uid) ?? string.Empty
                     });
 
                     fileName = $"{fullName}.{Format}";
