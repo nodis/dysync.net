@@ -1,0 +1,76 @@
+name: Docker image (GHCR)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - test/docker-ghcr
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_NAME: ghcr.io/nodis/dysync-library
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.ghcr
+          load: true
+          push: false
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:library-test
+            ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+          build-args: |
+            BUILD_TIME=${{ github.event.repository.updated_at }}
+            CHANGELOG=video library management v2 test build
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test container
+        run: |
+          docker run -d --name dysync-smoke -p 10101:10101 ${{ env.IMAGE_NAME }}:latest
+          for i in $(seq 1 30); do
+            if docker logs dysync-smoke 2>&1 | grep -q "run successfully"; then
+              echo "app started"
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' dysync-smoke)" != "true" ]; then
+              echo "container exited"
+              docker logs dysync-smoke
+              exit 1
+            fi
+            sleep 2
+          done
+          docker logs dysync-smoke | tail -30
+          docker logs dysync-smoke 2>&1 | grep -q "run successfully"
+          code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:10101/ || true)
+          echo "GET / -> $code"
+          test "$code" -lt 500
+          docker rm -f dysync-smoke
+
+      - name: Push image to GHCR
+        run: |
+          docker push ${{ env.IMAGE_NAME }}:latest
+          docker push ${{ env.IMAGE_NAME }}:library-test
+          docker push ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}

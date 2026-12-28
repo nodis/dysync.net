@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1
+# 多阶段镜像：Node 构建前端 -> .NET SDK 发布后端 -> aspnet 运行时 + ffmpeg
+# 用于 GitHub Actions 自动构建并推送到 GHCR，也可在本机 docker build -f Dockerfile.ghcr -t dysync-library .
+
+FROM node:20-bookworm-slim AS frontend
+WORKDIR /src/app
+RUN npm install -g pnpm@9
+COPY app/package.json app/pnpm-lock.yaml ./
+RUN pnpm install --no-frozen-lockfile
+COPY app/ ./
+RUN pnpm build
+
+FROM mcr.microsoft.com/dotnet/sdk:6.0 AS build
+WORKDIR /src
+COPY . .
+COPY --from=frontend /src/app/dist ./app/dist
+RUN dotnet publish dy.net.csproj -c Release -o /out /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:6.0 AS runtime
+WORKDIR /app
+
+# 视频处理依赖：ffmpeg 与 VAAPI 驱动，与仓库原 Dockerfile 一致
+RUN printf '%s\n' \
+      "deb https://deb.debian.org/debian bookworm main contrib non-free non-free-firmware" \
+      "deb https://security.debian.org/debian-security bookworm-security main contrib non-free non-free-firmware" \
+      "deb https://deb.debian.org/debian bookworm-updates main contrib non-free non-free-firmware" \
+      "deb https://deb.debian.org/debian bookworm-backports main contrib non-free non-free-firmware" \
+      > /etc/apt/sources.list && \
+    apt-get -o Acquire::Retries=5 update && \
+    apt-get -o Acquire::Retries=5 install -y --no-install-recommends ffmpeg intel-media-va-driver-non-free mesa-va-drivers vainfo && \
+    rm -rf /var/lib/apt/lists/* && \
+    ffmpeg -version | head -1
+
+COPY --from=build /out ./
+RUN mkdir -p /app/db /app/mp3 /app/logs
+
+ARG BUILD_TIME=""
+ARG CHANGELOG=""
+ENV DYSYNC_BUILD_TIME=${BUILD_TIME} \
+    DYSYNC_CHANGELOG=${CHANGELOG} \
+    ASPNETCORE_URLS=http://*:10101 \
+    TZ=Asia/Shanghai
+LABEL net.dysync.build-time=${BUILD_TIME}
+LABEL net.dysync.changelog="${CHANGELOG}"
+LABEL org.opencontainers.image.source=https://github.com/nodis/dysync.net
+LABEL org.opencontainers.image.title=dysync-library
+EXPOSE 10101
+ENTRYPOINT ["dotnet", "dy.net.dll"]

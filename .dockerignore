@@ -1,0 +1,11 @@
+.git
+.github
+tests
+db
+logs
+docs
+**/node_modules
+**/dist
+**/bin
+**/obj
+*.bak
